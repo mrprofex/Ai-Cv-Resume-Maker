@@ -1,0 +1,254 @@
+// Prisma Schema for Neon PostgreSQL (Vercel / Production Deployment)
+// Runtime in AI Studio preview uses built-in SQLite (server/db.ts) with identical relational structure.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DocumentType {
+  RESUME
+  CV
+}
+
+enum ExperienceLevel {
+  FRESHER
+  EXPERIENCED
+}
+
+enum PaymentStatus {
+  DRAFT
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id            String             @id @default(cuid())
+  email         String             @unique
+  name          String
+  passwordHash  String?
+  googleId      String?            @unique
+  role          UserRole           @default(USER)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  profile       UserProfile?
+  jobTargets    JobTarget[]
+  resumes       Resume[]
+  cvs           CV[]
+  atsAnalyses   ATSAnalysis[]
+  purchases     DocumentPurchase[]
+  payments      Payment[]
+  downloadLogs  DownloadLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model UserProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  phone         String?
+  location      String?
+  linkedinUrl   String?
+  githubUrl     String?
+  portfolioUrl  String?
+  headline      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model JobTarget {
+  id              String          @id @default(cuid())
+  userId          String
+  jobTitle        String
+  industry        String
+  companyName     String?
+  jobDescription  String
+  requiredSkills  String[]
+  experienceLevel ExperienceLevel
+  location        String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumes         Resume[]
+  cvs             CV[]
+
+  @@index([userId])
+}
+
+model Resume {
+  id              String          @id @default(cuid())
+  userId          String
+  jobTargetId     String?
+  templateId      String
+  title           String
+  targetRole      String
+  experienceLevel ExperienceLevel
+  contentJson     Json
+  styleConfig     Json
+  paymentStatus   PaymentStatus   @default(DRAFT)
+  pdfStorageKey   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobTarget       JobTarget?      @relation(fields: [jobTargetId], references: [id], onDelete: SetNull)
+  template        ResumeTemplate  @relation(fields: [templateId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([paymentStatus])
+}
+
+model CV {
+  id              String          @id @default(cuid())
+  userId          String
+  jobTargetId     String?
+  templateId      String
+  title           String
+  targetRole      String
+  experienceLevel ExperienceLevel
+  contentJson     Json
+  styleConfig     Json
+  paymentStatus   PaymentStatus   @default(DRAFT)
+  pdfStorageKey   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobTarget       JobTarget?      @relation(fields: [jobTargetId], references: [id], onDelete: SetNull)
+  template        ResumeTemplate  @relation(fields: [templateId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([paymentStatus])
+}
+
+model ATSAnalysis {
+  id                String   @id @default(cuid())
+  userId            String?
+  targetRole        String
+  overallScore      Int
+  keywordScore      Int
+  skillsScore       Int
+  experienceScore   Int
+  educationScore    Int
+  formattingScore   Int
+  completenessScore Int
+  reportJson        Json
+  createdAt         DateTime @default(now())
+
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model DocumentPurchase {
+  id            String        @id @default(cuid())
+  userId        String
+  documentType  DocumentType
+  documentId    String
+  amountPaise   Int
+  currency      String        @default("INR")
+  status        PaymentStatus @default(PENDING)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments      Payment[]
+  downloadLogs  DownloadLog[]
+
+  @@unique([documentType, documentId])
+  @@index([userId])
+  @@index([status, createdAt])
+}
+
+model Payment {
+  id                String           @id @default(cuid())
+  purchaseId        String
+  userId            String
+  razorpayOrderId   String           @unique
+  razorpayPaymentId String?          @unique
+  razorpaySignature String?
+  amountPaise       Int
+  currency          String           @default("INR")
+  status            PaymentStatus    @default(PENDING)
+  failureReason     String?
+  verifiedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  purchase          DocumentPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status, createdAt])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  eventType   String
+  payloadJson Json
+  processedAt DateTime @default(now())
+
+  @@index([eventType])
+}
+
+model PricingConfig {
+  id           String       @id @default(cuid())
+  documentType DocumentType @unique
+  pricePaise   Int
+  currency     String       @default("INR")
+  updatedBy    String?
+  updatedAt    DateTime     @updatedAt
+}
+
+model ResumeTemplate {
+  id           String       @id
+  name         String
+  slug         String       @unique
+  category     String
+  supportsType String
+  description  String
+  isAtsSafe    Boolean      @default(true)
+  isActive     Boolean      @default(true)
+  sortOrder    Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  resumes      Resume[]
+  cvs          CV[]
+}
+
+model DownloadLog {
+  id           String            @id @default(cuid())
+  userId       String
+  purchaseId   String?
+  documentType DocumentType
+  documentId   String
+  ipAddress    String?
+  userAgent    String?
+  downloadedAt DateTime          @default(now())
+
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purchase     DocumentPurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([downloadedAt])
+}

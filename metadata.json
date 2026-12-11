@@ -1,0 +1,6 @@
+{
+  "name": "CairnCV — AI ATS Resume & CV Builder",
+  "description": "Production-grade AI-powered ATS Resume Checker, Resume Builder, and Academic & Professional CV Platform powered by Google Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
